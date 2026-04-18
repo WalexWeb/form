@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+  // output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id String @id @default(uuid())
+
+  email             String   @unique
+  fullname          String
+  birthday          String
+  education         String?
+  profession        String?
+  academicTitle     String?
+  academicDegree    String?
+  workplace         String?
+  phone             String
+  address           String?
+  category          String?
+  passportNumber    String
+  passportIssuer    String?
+  passportIssueDate String?
+  inn               String?
+  snils             String?
+  sps               String?
+  note              String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("users")
+}
