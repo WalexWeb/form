@@ -2,32 +2,23 @@ import "./App.css";
 import { useForm } from "react-hook-form";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAtom } from "jotai";
 import { adminAccessAtom, adminAccessWriteAtom } from "./atoms";
+import appIcon from "./assets/app-icon.png";
+import type { UserFormData } from "./types/user";
+import {
+  normalizePassportNumber,
+  prepareUserPayload,
+} from "./utils/userFormatting";
 
-interface FormData {
-  fullname: string;
-  birthday: string;
-  education?: string;
-  profession?: string;
-  academicTitle?: string;
-  academicDegree?: string;
-  workplace?: string;
-  phone: string;
-  address?: string;
-  email: string;
-  category?: string;
-  passportNumber: string;
-  passportIssuer?: string;
-  passportIssueDate?: string;
-  inn?: string;
-  snils?: string;
-  sps?: string;
-  note?: string;
+interface FeedbackModalState {
+  title: string;
+  message: string;
+  tone: "success" | "error";
 }
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api";
 
 function App() {
   const [adminAccess, setAdminAccess] = useAtom(adminAccessAtom);
@@ -35,6 +26,9 @@ function App() {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
   const [adminError, setAdminError] = useState("");
+  const [feedbackModal, setFeedbackModal] = useState<FeedbackModalState | null>(
+    null,
+  );
   const navigate = useNavigate();
 
   const {
@@ -42,53 +36,49 @@ function App() {
     handleSubmit,
     formState: { errors, isSubmitting },
     reset,
-  } = useForm<FormData>();
+  } = useForm<UserFormData>();
 
-  const onSubmit = async (data: FormData) => {
+  useEffect(() => {
+    if (!feedbackModal) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" || event.key === "Enter") {
+        setFeedbackModal(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [feedbackModal]);
+
+  const onSubmit = async (data: UserFormData) => {
     try {
-      // Список опциональных полей из DTO
-      const optionalFields = [
-        "education",
-        "profession",
-        "academicTitle",
-        "academicDegree",
-        "workplace",
-        "address",
-        "category",
-        "passportIssuer",
-        "passportIssueDate",
-        "inn",
-        "snils",
-        "sps",
-        "note",
-      ];
-
-      // Преобразуем пустые строки в undefined ТОЛЬКО для опциональных полей
-      const cleanedData = Object.entries(data).reduce(
-        (acc, [key, value]) => {
-          acc[key as keyof FormData] =
-            optionalFields.includes(key) && value === "" ? undefined : value;
-          return acc;
-        },
-        {} as Record<keyof FormData, string | undefined>,
-      );
+      const cleanedData = prepareUserPayload(data);
 
       console.log("Отправляемые данные:", cleanedData);
 
       await axios.post(`${API_URL}/user/register`, cleanedData);
-      alert("Форма успешно отправлена!");
+      setFeedbackModal({
+        title: "Форма успешно отправлена",
+        message: "Карточка сохранена в системе.",
+        tone: "success",
+      });
       reset();
     } catch (error) {
       console.error("Ошибка при отправке:", error);
       if (axios.isAxiosError(error) && error.response?.data) {
         console.error("Детали ошибки сервера:", error.response.data);
       }
-      alert("Ошибка при отправке. Посмотрите консоль для деталей.");
+      setFeedbackModal({
+        title: "Ошибка при отправке",
+        message: "Не удалось сохранить карточку. Проверьте данные и попробуйте снова.",
+        tone: "error",
+      });
     }
   };
 
   const handleAdminLogin = () => {
-    if (adminPassword === "KarenAvetisyan") {
+    if (adminPassword === "#Echinos007!") {
       setAdminAccessStorage(true);
       setAdminAccess(true);
       setShowAdminModal(false);
@@ -251,15 +241,20 @@ function App() {
               <label>
                 Серия и номер *
                 <input
-                  {...register("passportNumber", {
-                    required: "Серия и номер обязательны",
-                    pattern: {
-                      value: /^\d{2}\s\d{2}\s\d{6}$/,
-                      message: "Формат: 00 00 000000",
+                {...register("passportNumber", {
+                  required: "Серия и номер обязательны",
+                  pattern: {
+                      value: /^\d{4}\s\d{6}$/,
+                      message: "Формат: 1234 567890",
+                    },
+                    onChange: (event) => {
+                      event.target.value = normalizePassportNumber(
+                        event.target.value,
+                      );
                     },
                   })}
                   type="text"
-                  placeholder="00 00 000000"
+                  placeholder="1234 567890"
                 />
                 {errors.passportNumber && (
                   <span className="error">{errors.passportNumber.message}</span>
@@ -357,28 +352,11 @@ function App() {
 
       {showAdminModal && (
         <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: "rgba(0, 0, 0, 0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-          }}
+          className="overlay-backdrop"
           onClick={() => setShowAdminModal(false)}
         >
           <div
-            style={{
-              background: "white",
-              padding: "24px",
-              borderRadius: "12px",
-              boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
-              minWidth: "300px",
-            }}
+            className="dialog-card"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 style={{ margin: "0 0 16px 0", color: "var(--text)" }}>
@@ -431,6 +409,32 @@ function App() {
                 Войти
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {feedbackModal && (
+        <div
+          className="overlay-backdrop"
+          onClick={() => setFeedbackModal(null)}
+        >
+          <div
+            className={`dialog-card feedback-dialog feedback-dialog--${feedbackModal.tone}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={appIcon}
+              alt="Иконка приложения"
+              className="feedback-dialog__icon"
+            />
+            <h3 className="feedback-dialog__title">{feedbackModal.title}</h3>
+            <p className="feedback-dialog__message">{feedbackModal.message}</p>
+            <button
+              onClick={() => setFeedbackModal(null)}
+              className="submit-button feedback-dialog__button"
+            >
+              Понятно
+            </button>
           </div>
         </div>
       )}

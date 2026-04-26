@@ -1,0 +1,28 @@
+# Dependencies
+/node_modules
+/form/node_modules
+/form-server/node_modules
+
+# Build artifacts
+/release
+/form/dist
+/form-server/dist
+/form-server/build
+/form-server/coverage
+
+# Local environment
+/form/.env
+/form-server/.env
+
+# Local databases and logs
+/form-server/prisma/dev.db
+*.log
+
+# OS/editor noise
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json

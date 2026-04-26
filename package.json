@@ -1,0 +1,143 @@
+{
+  "name": "form-main",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Desktop shell for the Дидаскалия frontend and Nest backend",
+  "author": "Didaskalia Team",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "setup:apps": "npm --prefix form install && npm --prefix form-server install",
+    "desktop:dev:web": "npm --prefix form run dev -- --host 127.0.0.1 --port 5173",
+    "desktop:dev:api": "npm --prefix form-server run start:dev",
+    "desktop:dev:electron": "wait-on tcp:3000 http://127.0.0.1:5173 && cross-env DESKTOP_RENDERER_URL=http://127.0.0.1:5173 electron .",
+    "desktop:dev": "concurrently -k -n WEB,API,ELECTRON -c cyan,green,magenta \"npm run desktop:dev:web\" \"npm run desktop:dev:api\" \"npm run desktop:dev:electron\"",
+    "desktop:preview:electron": "cross-env DESKTOP_PREVIEW=1 electron .",
+    "desktop:preview": "npm run desktop:build && npm run desktop:preview:electron",
+    "desktop:build:web": "npm --prefix form run build",
+    "desktop:build:api": "npm --prefix form-server run prisma:generate && npm --prefix form-server run build",
+    "desktop:build": "npm run desktop:build:web && npm run desktop:build:api",
+    "dist:mac": "npm run desktop:build && electron-builder --mac --universal",
+    "dist:mac:x64": "npm run desktop:build && electron-builder --mac --x64",
+    "dist:mac:arm64": "npm run desktop:build && electron-builder --mac --arm64",
+    "dist:win": "npm run desktop:build && electron-builder --win nsis",
+    "dist:win:x64": "npm run desktop:build && electron-builder --win nsis --x64",
+    "dist:win:arm64": "npm run desktop:build && electron-builder --win nsis --arm64"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^37.4.0",
+    "electron-builder": "^26.0.12",
+    "wait-on": "^8.0.5"
+  },
+  "build": {
+    "appId": "com.didaskaliya.desktop",
+    "productName": "Дидаскалия",
+    "icon": "electron/assets/icon-source.png",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "form/dist",
+        "to": "frontend",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "form-server/dist",
+        "to": "backend/dist",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "form-server/node_modules",
+        "to": "backend/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "form-server/node_modules/.prisma",
+        "to": "backend/node_modules/.prisma",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "form-server/package.json",
+        "to": "backend/package.json"
+      },
+      {
+        "from": "form-server/prisma",
+        "to": "backend/prisma",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "form-server/.env",
+        "to": "backend/.env"
+      },
+      {
+        "from": "form-server/prisma.config.ts",
+        "to": "backend/prisma.config.ts"
+      },
+      {
+        "from": "form-server/node_modules/prisma",
+        "to": "backend/node_modules/prisma",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vendor/libsql-x64/extracted/package",
+        "to": "backend/node_modules/@libsql/win32-x64-msvc",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "asar": true,
+    "afterSign": "electron/notarize.cjs",
+    "mac": {
+      "icon": "electron/assets/icon.icns",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "target": [
+        "dmg",
+        "dir"
+      ],
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "writeUpdateInfo": false
+    },
+    "win": {
+      "icon": "electron/assets/icon.ico",
+      "artifactName": "${productName} Setup ${version}-${arch}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

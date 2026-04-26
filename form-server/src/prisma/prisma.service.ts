@@ -4,8 +4,9 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaLibSql } from '@prisma/adapter-libsql';
 import { PrismaClient } from '@prisma/client';
+import { resolvePrismaDatabaseUrl } from './database-url';
 
 @Injectable()
 export class PrismaService
@@ -15,12 +16,15 @@ export class PrismaService
   private readonly logger = new Logger('DB');
 
   constructor() {
-    const adapter = new PrismaPg({
-      connectionString: process.env.DATABASE_URL,
-    });
+    const databaseUrl = resolvePrismaDatabaseUrl();
+    if (!databaseUrl.startsWith('file:')) {
+      throw new Error('SQLite PrismaService expects DATABASE_URL to use file:');
+    }
+
+    process.env.DATABASE_URL = databaseUrl;
 
     super({
-      adapter,
+      adapter: new PrismaLibSql({ url: databaseUrl }),
     });
   }
 

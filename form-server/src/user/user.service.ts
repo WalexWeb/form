@@ -2,48 +2,33 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { UserDto } from './dto/user.dto';
-
-type UserSearchField =
-  | 'fullname'
-  | 'birthday'
-  | 'phone'
-  | 'passportNumber'
-  | 'inn'
-  | 'snils'
-  | 'sps'
-  | 'email';
-
-const allowedSearchFields: UserSearchField[] = [
-  'fullname',
-  'birthday',
-  'phone',
-  'passportNumber',
-  'inn',
-  'snils',
-  'sps',
-  'email',
-];
+import { UpdateUserDto } from './dto/update-user.dto';
+import {
+  UserSearchField,
+  allowedSearchFields,
+  matchesUserSearch,
+  toCreateUserData,
+  toUpdateUserData,
+} from './user-normalization';
 
 @Injectable()
 export class UserService {
   constructor(private prisma: PrismaService) {}
 
   async register(dto: UserDto) {
-    const data = dto;
+    const data = toCreateUserData(dto);
 
-    // Проверяем, существует ли пользователь с такими данными
-    const exitUser = await this.prisma.user.findUnique({
+    const existingUser = await this.prisma.user.findUnique({
       where: {
         email: data.email,
-        phone: data.phone,
-        passportNumber: data.passportNumber,
       },
     });
 
-    if (exitUser) {
+    if (existingUser) {
       throw new ConflictException(
         'Пользователь с указанной почтой уже существует',
       );
@@ -54,6 +39,54 @@ export class UserService {
     });
 
     return user;
+  }
+
+  async update(id: string, dto: UpdateUserDto) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { id },
+    });
+
+    if (!existingUser) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+
+    const data = toUpdateUserData(dto);
+
+    if (typeof data.email === 'string' && data.email !== existingUser.email) {
+      const duplicateByEmail = await this.prisma.user.findUnique({
+        where: { email: data.email },
+      });
+
+      if (duplicateByEmail) {
+        throw new ConflictException(
+          'Пользователь с указанной почтой уже существует',
+        );
+      }
+    }
+
+    return await this.prisma.user.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async remove(id: string) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { id },
+    });
+
+    if (!existingUser) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+
+    await this.prisma.user.delete({
+      where: { id },
+    });
+
+    return {
+      deleted: true,
+      id,
+    };
   }
 
   async findAll() {
@@ -91,10 +124,17 @@ export class UserService {
       );
     }
 
-    return await this.prisma.user.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-    });
+    const users = await this.findAll();
+
+    return users.filter((user) =>
+      Object.entries(where).every(([field, value]) =>
+        matchesUserSearch(
+          user,
+          field as UserSearchField,
+          value,
+        ),
+      ),
+    );
   }
 
   async findByField(field: string, value: string) {
@@ -108,10 +148,12 @@ export class UserService {
       );
     }
 
-    return await this.prisma.user.findFirst({
-      where: {
-        [field]: value,
-      },
-    });
+    const users = await this.findAll();
+
+    return (
+      users.find((user) =>
+        matchesUserSearch(user, field as UserSearchField, value),
+      ) ?? null
+    );
   }
 }
