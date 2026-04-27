@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UserDto } from './dto/user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 type UserSearchField =
   | 'fullname'
@@ -113,5 +115,53 @@ export class UserService {
         [field]: value,
       },
     });
+  }
+
+  async update(id: string, dto: UpdateUserDto) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { id },
+    });
+
+    if (!existingUser) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+
+    const data = dto;
+
+    if (typeof data.email === 'string' && data.email !== existingUser.email) {
+      const duplicateByEmail = await this.prisma.user.findUnique({
+        where: { email: data.email },
+      });
+
+      if (duplicateByEmail) {
+        throw new ConflictException(
+          'Пользователь с указанной почтой уже существует',
+        );
+      }
+    }
+
+    return await this.prisma.user.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async remove(id: string) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { id },
+    });
+
+    if (!existingUser) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+
+    await this.prisma.user.delete({
+      where: { id },
+    });
+
+    return {
+      deleted: true,
+      id,
+    };
   }
 }

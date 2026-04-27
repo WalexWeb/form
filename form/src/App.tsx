@@ -2,29 +2,20 @@ import "./App.css";
 import { useForm } from "react-hook-form";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAtom } from "jotai";
 import { adminAccessAtom, adminAccessWriteAtom } from "./atoms";
+import appIcon from "../public/app-icon.png";
+import type { UserFormData } from "./types/user";
+import {
+  normalizePassportNumber,
+  prepareUserPayload,
+} from "./utils/userFormatting";
 
-interface FormData {
-  fullname: string;
-  birthday: string;
-  education?: string;
-  profession?: string;
-  academicTitle?: string;
-  academicDegree?: string;
-  workplace?: string;
-  phone: string;
-  address?: string;
-  email: string;
-  category?: string;
-  passportNumber: string;
-  passportIssuer?: string;
-  passportIssueDate?: string;
-  inn?: string;
-  snils?: string;
-  sps?: string;
-  note?: string;
+interface FeedbackModalState {
+  title: string;
+  message: string;
+  tone: "success" | "error";
 }
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -35,6 +26,11 @@ function App() {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
   const [adminError, setAdminError] = useState("");
+  const [feedbackModal, setFeedbackModal] = useState<FeedbackModalState | null>(
+    null,
+  );
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [showAuthorModal, setShowAuthorModal] = useState(false);
   const navigate = useNavigate();
 
   const {
@@ -42,53 +38,43 @@ function App() {
     handleSubmit,
     formState: { errors, isSubmitting },
     reset,
-  } = useForm<FormData>();
+  } = useForm<UserFormData>();
 
-  const onSubmit = async (data: FormData) => {
+  useEffect(() => {
+    if (!feedbackModal) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" || event.key === "Enter") {
+        setFeedbackModal(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [feedbackModal]);
+
+  const onSubmit = async (data: UserFormData) => {
     try {
-      // Список опциональных полей из DTO
-      const optionalFields = [
-        "education",
-        "profession",
-        "academicTitle",
-        "academicDegree",
-        "workplace",
-        "address",
-        "category",
-        "passportIssuer",
-        "passportIssueDate",
-        "inn",
-        "snils",
-        "sps",
-        "note",
-      ];
-
-      // Преобразуем пустые строки в undefined ТОЛЬКО для опциональных полей
-      const cleanedData = Object.entries(data).reduce(
-        (acc, [key, value]) => {
-          acc[key as keyof FormData] =
-            optionalFields.includes(key) && value === "" ? undefined : value;
-          return acc;
-        },
-        {} as Record<keyof FormData, string | undefined>,
-      );
-
+      const cleanedData = prepareUserPayload(data);
       console.log("Отправляемые данные:", cleanedData);
-
       await axios.post(`${API_URL}/user/register`, cleanedData);
-      alert("Форма успешно отправлена!");
+      setFeedbackModal({
+        title: "Форма успешно отправлена",
+        message: "Карточка сохранена в системе.",
+        tone: "success",
+      });
       reset();
     } catch (error) {
       console.error("Ошибка при отправке:", error);
-      if (axios.isAxiosError(error) && error.response?.data) {
-        console.error("Детали ошибки сервера:", error.response.data);
-      }
-      alert("Ошибка при отправке. Посмотрите консоль для деталей.");
+      setFeedbackModal({
+        title: "Ошибка при отправке",
+        message:
+          "Не удалось сохранить карточку. Проверьте данные и попробуйте снова.",
+        tone: "error",
+      });
     }
   };
 
   const handleAdminLogin = () => {
-    if (adminPassword === "KarenAvetisyan") {
+    if (adminPassword === "#Echinos007!") {
       setAdminAccessStorage(true);
       setAdminAccess(true);
       setShowAdminModal(false);
@@ -100,6 +86,14 @@ function App() {
     }
   };
 
+  const handleLinkClick = (
+    e: React.MouseEvent,
+    setter: React.Dispatch<React.SetStateAction<boolean>>,
+  ) => {
+    e.preventDefault();
+    setter(true);
+  };
+
   return (
     <main className="page-shell">
       <section className="hero-panel">
@@ -108,11 +102,8 @@ function App() {
           <p className="hero-sub">Заполните поля формы и нажмите «Сохранить»</p>
           <button
             onClick={() => {
-              if (adminAccess) {
-                navigate("/admin");
-              } else {
-                setShowAdminModal(true);
-              }
+              if (adminAccess) navigate("/admin");
+              else setShowAdminModal(true);
             }}
             className="submit-button"
             style={{
@@ -140,7 +131,6 @@ function App() {
                 <span className="error">{errors.fullname.message}</span>
               )}
             </label>
-
             <label>
               Дата рождения *
               <input
@@ -153,7 +143,6 @@ function App() {
                 <span className="error">{errors.birthday.message}</span>
               )}
             </label>
-
             <label>
               Образование
               <input
@@ -162,7 +151,6 @@ function App() {
                 placeholder="Высшее техническое"
               />
             </label>
-
             <label>
               Специальность
               <input
@@ -171,7 +159,6 @@ function App() {
                 placeholder="Инженер-конструктор"
               />
             </label>
-
             <label>
               Ученая степень
               <input
@@ -180,7 +167,6 @@ function App() {
                 placeholder="Кандидат наук"
               />
             </label>
-
             <label>
               Ученое звание
               <input
@@ -189,7 +175,6 @@ function App() {
                 placeholder="Доцент"
               />
             </label>
-
             <label>
               Место работы
               <input
@@ -198,7 +183,6 @@ function App() {
                 placeholder="Научно-исследовательский институт"
               />
             </label>
-
             <label>
               Домашний адрес
               <input
@@ -207,7 +191,6 @@ function App() {
                 placeholder="г. Москва, ул. Ленина, 10"
               />
             </label>
-
             <label>
               Телефон *
               <input
@@ -225,7 +208,6 @@ function App() {
                 <span className="error">{errors.phone.message}</span>
               )}
             </label>
-
             <label>
               Email *
               <input
@@ -254,18 +236,22 @@ function App() {
                   {...register("passportNumber", {
                     required: "Серия и номер обязательны",
                     pattern: {
-                      value: /^\d{2}\s\d{2}\s\d{6}$/,
-                      message: "Формат: 00 00 000000",
+                      value: /^\d{4}\s\d{6}$/,
+                      message: "Формат: 1234 567890",
+                    },
+                    onChange: (event) => {
+                      event.target.value = normalizePassportNumber(
+                        event.target.value,
+                      );
                     },
                   })}
                   type="text"
-                  placeholder="00 00 000000"
+                  placeholder="1234 567890"
                 />
                 {errors.passportNumber && (
                   <span className="error">{errors.passportNumber.message}</span>
                 )}
               </label>
-
               <label>
                 Кем выдан
                 <input
@@ -274,7 +260,6 @@ function App() {
                   placeholder="ОВД Пресненского района"
                 />
               </label>
-
               <label>
                 Дата выдачи
                 <input {...register("passportIssueDate")} type="date" />
@@ -299,7 +284,6 @@ function App() {
                 <span className="error">{errors.inn.message}</span>
               )}
             </label>
-
             <label>
               СНИЛС
               <input
@@ -316,7 +300,6 @@ function App() {
                 <span className="error">{errors.snils.message}</span>
               )}
             </label>
-
             <label>
               СПС
               <input
@@ -325,7 +308,6 @@ function App() {
                 placeholder="0000-0000-0000"
               />
             </label>
-
             <label>
               Иные сведения
               <input
@@ -345,6 +327,33 @@ function App() {
             />
           </label>
 
+          {/* Блок согласий */}
+          <div className="consents-wrapper">
+            <label className="checkbox-label">
+              <input type="checkbox" required />
+              <span>
+                <a
+                  href="#"
+                  onClick={(e) => handleLinkClick(e, setShowConsentModal)}
+                >
+                  Подтверждаю согласие на обработку моих персональных данных
+                </a>
+              </span>
+            </label>
+
+            <label className="checkbox-label">
+              <input type="checkbox" required />
+              <span>
+                <a
+                  href="#"
+                  onClick={(e) => handleLinkClick(e, setShowAuthorModal)}
+                >
+                  Согласен на указание сведений об авторе в публикуемой работе
+                </a>
+              </span>
+            </label>
+          </div>
+
           <button
             type="submit"
             className="submit-button"
@@ -355,32 +364,92 @@ function App() {
         </form>
       </section>
 
-      {showAdminModal && (
+      {/* Модальное окно: согласие на обработку ПД */}
+      {showConsentModal && (
         <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: "rgba(0, 0, 0, 0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-          }}
-          onClick={() => setShowAdminModal(false)}
+          className="overlay-backdrop"
+          onClick={() => setShowConsentModal(false)}
         >
           <div
-            style={{
-              background: "white",
-              padding: "24px",
-              borderRadius: "12px",
-              boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
-              minWidth: "300px",
-            }}
+            className="dialog-card consent-dialog"
             onClick={(e) => e.stopPropagation()}
           >
+            <h3>Согласие на обработку персональных данных</h3>
+            <div className="consent-dialog__scroll">
+              <p>
+                Подтверждаю согласие на обработку моих персональных данных,
+                предусмотренную частью 3 статьи 3 Федерального закона от 27 июля
+                2006 г. № 152‑ФЗ «О персональных данных», в целях предоставления
+                Федеральной службой по интеллектуальной собственности
+                государственной услуги в соответствии с Федеральным законом от
+                27 июля 2010 г. № 210‑ФЗ «Об организации предоставления
+                государственных и муниципальных услуг».
+              </p>
+              <p>
+                Мне известно, что в случае отзыва согласия на обработку
+                персональных данных Федеральная служба по интеллектуальной
+                собственности вправе продолжить обработку персональных данных
+                без моего согласия в соответствии с частью 2 статьи 9, пунктом 4
+                части 1 статьи 6 Федерального закона от 27 июля 2006 г. № 152‑ФЗ
+                «О персональных данных».
+              </p>
+            </div>
+            <button
+              onClick={() => setShowConsentModal(false)}
+              className="submit-button"
+              style={{ marginTop: "20px" }}
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Модальное окно: согласие на указание сведений об авторе */}
+      {showAuthorModal && (
+        <div
+          className="overlay-backdrop"
+          onClick={() => setShowAuthorModal(false)}
+        >
+          <div
+            className="dialog-card consent-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>
+              Согласие на указание сведений об авторе в публикуемой работе
+            </h3>
+            <div className="consent-dialog__scroll">
+              <p>
+                Автор согласен с обработкой указанных персональных данных,
+                необходимой для исполнения полномочий федеральных органов
+                исполнительной власти, участвующих в предоставлении
+                государственных услуг, предусмотренных Федеральным законом от 27
+                июля 2010 года № 210‑ФЗ «Об организации предоставления
+                государственных и муниципальных услуг», включая регистрацию
+                субъекта персональных данных на едином портале государственных и
+                муниципальных услуг и (или) региональных порталах
+                государственных и муниципальных услуг и в течение срока действия
+                исключительного права на регистрируемый объект.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowAuthorModal(false)}
+              className="submit-button"
+              style={{ marginTop: "20px" }}
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Модальное окно входа для администратора */}
+      {showAdminModal && (
+        <div
+          className="overlay-backdrop"
+          onClick={() => setShowAdminModal(false)}
+        >
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: "0 0 16px 0", color: "var(--text)" }}>
               Вход для администратора
             </h3>
@@ -413,24 +482,45 @@ function App() {
               <button
                 onClick={() => setShowAdminModal(false)}
                 className="submit-button"
-                style={{
-                  padding: "8px 16px",
-                  background: "var(--muted)",
-                }}
+                style={{ padding: "8px 16px", background: "var(--muted)" }}
               >
                 Отмена
               </button>
               <button
                 onClick={handleAdminLogin}
                 className="submit-button"
-                style={{
-                  padding: "8px 16px",
-                  fontWeight: "600",
-                }}
+                style={{ padding: "8px 16px", fontWeight: "600" }}
               >
                 Войти
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модальное окно обратной связи */}
+      {feedbackModal && (
+        <div
+          className="overlay-backdrop"
+          onClick={() => setFeedbackModal(null)}
+        >
+          <div
+            className={`dialog-card feedback-dialog feedback-dialog--${feedbackModal.tone}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={appIcon}
+              alt="Иконка приложения"
+              className="feedback-dialog__icon"
+            />
+            <h3 className="feedback-dialog__title">{feedbackModal.title}</h3>
+            <p className="feedback-dialog__message">{feedbackModal.message}</p>
+            <button
+              onClick={() => setFeedbackModal(null)}
+              className="submit-button feedback-dialog__button"
+            >
+              Понятно
+            </button>
           </div>
         </div>
       )}
